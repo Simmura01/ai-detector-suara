@@ -12,7 +12,7 @@ Panduan ini disusun khusus untuk **GuardiVoice** agar satu sumber kode dapat ber
 ```
   [ Web Browser (GitHub Pages) ] ──┐
                                    ├──► HTTPS POST /predict ──► [ PythonAnywhere ]
-  [ App Android (Capacitor)    ] ──┘                            FastAPI + a2wsgi + Praat
+  [ App Android (Capacitor)    ] ──┘                            Native WSGI (wsgi_app.py) + Praat
                                                                 (models/detector_rules.json)
 ```
 
@@ -22,106 +22,122 @@ Panduan ini disusun khusus untuk **GuardiVoice** agar satu sumber kode dapat ber
 
 ---
 
-## BAGIAN 1 — Push Perubahan Ringan ke GitHub
+## BAGIAN 1 — Pastikan Kode Terbaru Sudah di GitHub
 
-Sebelum update PythonAnywhere, kirim perubahan terbaru ke GitHub dari PowerShell di komputer Anda:
+*(Lewati jika sudah ter-push. Cek status terlebih dahulu dari PowerShell di komputer Anda.)*
 
 ```powershell
 cd "C:\Jasim\BKI\ai detection\ai-detector-suara"
 git status
-git add audio_pipeline.py main.py train_model.py requirements_deploy.txt .gitignore capacitor.config.json package.json docs/index.html docs/js/api.js PANDUAN_DEPLOY_DAN_CAPACITOR.md
-git commit -m "Optimize backend with Praat lightweight engine and Capacitor support"
+```
+
+Jika masih ada file yang belum ter-commit, jalankan:
+```powershell
+git add wsgi_app.py audio_pipeline.py main.py train_model.py requirements_deploy.txt .gitignore capacitor.config.json package.json docs/index.html docs/js/api.js PANDUAN_DEPLOY_DAN_CAPACITOR.md
+git commit -m "Add zero-hang native WSGI backend with Praat for PythonAnywhere"
 git push origin main
 ```
 
 ---
 
-## BAGIAN 2 — Deploy Backend Praat di PythonAnywhere (Bebas Disk Quota Exceeded)
+## BAGIAN 2 — Setup PythonAnywhere dari Nol (Anti Hang & Bebas Disk Quota Exceeded)
 
-Sebelumnya PythonAnywhere gagal (`Errno 122: Disk quota exceeded`) karena 2 hal:
-1. `librosa` mengunduh `numba` + `llvmlite` (>150 MB).
-2. `venv` menduplikasi `numpy`, `fastapi`, `scikit-learn` yang sebenarnya sudah ter-install di sistem PythonAnywhere.
+Kenapa sebelumnya Reload sempat menyangkut / gagal?
+1. **`a2wsgi` + FastAPI (ASGI)** sering menyebabkan worker uWSGI PythonAnywhere **macet (*hang*) saat tombol Reload ditekan** karena perbedaan event-loop async ASGI vs WSGI sinkron.
+2. **`venv` + `librosa`** memakan kuota >512 MB (`Errno 122: Disk quota exceeded`).
 
-Dengan versi **Praat ringan**, Anda **tidak perlu `venv`** dan hanya butuh sekitar **~15–25 MB** saja!
+**Solusi permanen:** Repo Anda sekarang sudah dilengkapi **`wsgi_app.py`** — adapter **Native WSGI** murni tanpa `a2wsgi`/`FastAPI`/`librosa` yang memakai **Praat (`praat-parselmouth`)**. Reload hanya butuh < 1 detik dan pemakaian disk sangat kecil (~25 MB)!
 
-### Langkah 2.1 — Bersihkan Sisa `venv` & Cache Lama di PythonAnywhere
-Buka **PythonAnywhere → Consoles → Bash**, lalu jalankan:
+### Langkah 2.1 — Bersihkan Total Folder & Cache Lama di PythonAnywhere
+Buka **PythonAnywhere → Consoles → Bash**, lalu jalankan satu per satu:
 
 ```bash
-rm -rf ~/ai-detector-suara/ai-detector-suara/venv
+rm -rf ~/ai-detector-suara
 rm -rf ~/.cache/pip
-pip cache purge
+rm -rf ~/.local/lib/python*
 ```
 
-### Langkah 2.2 — Ambil Kode Terbaru dari GitHub
-```bash
-cd ~/ai-detector-suara/ai-detector-suara
-git pull origin main
-```
-
-*(Jika muncul konflik atau Anda belum pernah clone di folder tunggal, bisa jalankan `git fetch --all && git reset --hard origin/main`.)*
-
-### Langkah 2.3 — Install Paket Super Ringan (Hanya 3 Paket!)
-PythonAnywhere Python 3.13 sudah menyediakan `numpy` dan `fastapi`. Install hanya paket tambahannya dengan `--user`:
+### Langkah 2.2 — Clone Ulang Repo dari GitHub (1 Folder Rapi)
+Pastikan posisi di home directory (`~`), lalu clone:
 
 ```bash
-pip install --user --no-cache-dir praat-parselmouth python-multipart a2wsgi
+cd ~
+git clone https://github.com/Simmura01/ai-detector-suara.git
+cd ~/ai-detector-suara
+ls -la
 ```
+Pastikan file `wsgi_app.py`, `audio_pipeline.py`, `bambs_algorithm.py`, dan folder `models/` terlihat di `/home/simmura/ai-detector-suara`.
 
-Verifikasi berhasil tanpa error kuota disk:
+### Langkah 2.3 — Cek Versi Python & Install Hanya 1 Paket (`praat-parselmouth`)
+Cek versi Python default di Bash:
 ```bash
-python3.13 -c "import parselmouth, fastapi, a2wsgi; print('Praat & FastAPI Siap!')"
+python3 --version
+```
+*(Catat versinya — misalnya `Python 3.13.x`, kita akan pakai versi yang **persis sama** saat membuat Web App!)*
+
+Install **hanya `praat-parselmouth`** ke user site-packages (tidak perlu `venv`, karena `numpy` sudah ter-install di sistem PythonAnywhere):
+```bash
+python3 -m pip install --user --no-cache-dir praat-parselmouth
 ```
 
-Cek sisa pemakaian disk Anda (harus jauh di bawah 512 MB):
+Verifikasi bahwa `wsgi_app.py` dan model BAMBS langsung bisa di-import tanpa error:
+```bash
+cd ~/ai-detector-suara
+python3 -c "import parselmouth, wsgi_app; wsgi_app._ensure_model_loaded(); print('Engine:', wsgi_app._active_engine, '| Model loaded:', wsgi_app._detector_instance is not None)"
+```
+Harus muncul: `Engine: praat | Model loaded: True`.
+
+Cek pemakaian disk (harus sangat lega, jauh di bawah 512 MB):
 ```bash
 du -sh ~ ~/.local
 ```
 
-### Langkah 2.4 — Kosongkan Kolom Virtualenv di Tab Web
-1. Buka tab **Web** di PythonAnywhere.
-2. Scroll ke bagian **Virtualenv**.
-3. Jika masih ada isi `/home/simmura/.../venv`, **hapus hingga kosong** dan simpan (karena `venv` sudah dihapus agar hemat disk).
+### Langkah 2.4 — Buat Ulang Web App di PythonAnywhere
+1. Buka tab **Web** di dashboard PythonAnywhere.
+2. Klik **Add a new web app**.
+3. Domain: biarkan `simmura.pythonanywhere.com` → klik **Next**.
+4. Pilih framework: **Manual configuration** (BUKAN Flask/Django) → klik **Next**.
+5. Pilih versi Python yang **sama persis dengan output `python3 --version` tadi** (misal **Python 3.13**) → klik **Next**.
+6. Biarkan bagian **Virtualenv** **KOSONG** (tidak usah diisi).
 
-### Langkah 2.5 — Update File WSGI Configuration
-Masih di tab **Web** → bagian **Code** → klik **WSGI configuration file** (`/var/www/simmura_pythonanywhere_com_wsgi.py`).
+### Langkah 2.5 — Isi File WSGI Configuration
+Di halaman **Web** → scroll ke bagian **Code** → klik link **WSGI configuration file** (`/var/www/simmura_pythonanywhere_com_wsgi.py`).
 
-**Hapus semua isinya**, ganti dengan kode berikut:
+**Hapus semua isi bawaan file tersebut**, lalu ganti persis dengan kode berikut *(sesuaikan `python3.13` jika versi Python Anda berbeda)*:
 
 ```python
 import sys
 import os
 import site
 
-# Arahkan ke packages --user Python 3.13
-site.addsitedir('/home/simmura/.local/lib/python3.13/site-packages')
+# Arahkan ke paket --user sesuai versi Python Web App Anda
+py_ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
+site.addsitedir(f"/home/simmura/.local/lib/{py_ver}/site-packages")
 
-# Path folder project Anda
-path = '/home/simmura/ai-detector-suara/ai-detector-suara'
+# Path folder project (hasil clone di Langkah 2.2)
+path = "/home/simmura/ai-detector-suara"
 if path not in sys.path:
     sys.path.insert(0, path)
 
 os.chdir(path)
 
-# Paksa mode ringan Praat (hemat RAM & CPU) dan batasi durasi audio 20 detik
-os.environ['AUDIO_ENGINE'] = 'praat'
-os.environ['MAX_AUDIO_SECONDS'] = '20'
+# Gunakan mesin Praat ringan & batasi durasi analisis 20 detik
+os.environ["AUDIO_ENGINE"] = "praat"
+os.environ["MAX_AUDIO_SECONDS"] = "20"
 
-from a2wsgi import ASGIMiddleware
-from main import app
-
-application = ASGIMiddleware(app)
+# Gunakan Native WSGI (anti hang saat Reload!)
+from wsgi_app import application
 ```
 
-Klik **Save** (kanan atas editor).
+Klik tombol **Save** (pojok kanan atas editor).
 
-### Langkah 2.6 — Reload & Uji Backend
-1. Kembali ke tab **Web** → klik tombol hijau **Reload simmura.pythonanywhere.com**.
-2. Buka di browser:
+### Langkah 2.6 — Reload & Uji Endpoint
+1. Kembali ke tab **Web** → klik tombol hijau **Reload simmura.pythonanywhere.com** (kali ini proses Reload harus selesai dalam beberapa detik saja!).
+2. Buka tab baru browser dan akses:
    ```
    https://simmura.pythonanywhere.com/health
    ```
-3. Pastikan respons JSON tampil seperti ini:
+3. Pastikan muncul JSON:
    ```json
    {
      "status": "online",
@@ -129,9 +145,11 @@ Klik **Save** (kanan atas editor).
      "algorithm": "BAMBS (Bio-Acoustic Multi-Boundary Scoring)",
      "audio_engine": "praat",
      "native_praat_rules": false,
-     "model_loaded": true
+     "model_loaded": true,
+     "server_mode": "native-wsgi"
    }
    ```
+4. *(Jika muncul error)*: di tab **Web** bagian **Log files**, buka **`simmura.pythonanywhere.com.error.log`** dan lihat baris paling bawah.
 
 > **Catatan tentang format audio di Free Tier:**
 > - **Rekam Mikrofon langsung di Web/App** otomatis menghasilkan `.wav` (100% didukung oleh Praat & `wave`).
