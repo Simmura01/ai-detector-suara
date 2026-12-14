@@ -94,7 +94,7 @@ def load_data(csv_path: str):
 # TRAINING & EVALUASI ALGORITMA BAMBS
 # ─────────────────────────────────────────────
 
-def train_and_evaluate(X, y, target_features, output_dir="models"):
+def train_and_evaluate(X, y, target_features, output_dir="models", rules_filename="detector_rules.json"):
     os.makedirs(output_dir, exist_ok=True)
 
     n_samples = len(X)
@@ -266,7 +266,7 @@ def train_and_evaluate(X, y, target_features, output_dir="models"):
     print(f"   ✓ Visualisasi 4 batasan disimpan: {boundaries_detail_path}", flush=True)
 
     # ── 4. Simpan Model & Metadata ────────────────────────────────────────
-    rules_json_path = os.path.join(output_dir, "detector_rules.json")
+    rules_json_path = os.path.join(output_dir, rules_filename)
     final_detector.save_json(rules_json_path)
     print(f"   ✓ Konfigurasi aturan disimpan ke: {rules_json_path}", flush=True)
 
@@ -297,9 +297,11 @@ def train_and_evaluate(X, y, target_features, output_dir="models"):
 if __name__ == "__main__":
     base_dir = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser(description="Training Algoritma BAMBS (4 Batasan Akustik)")
-    parser.add_argument("--csv",   type=str, default=os.path.join(base_dir, "features.csv"), help="Path ke features.csv")
-    parser.add_argument("--model", type=str, default=os.path.join(base_dir, "models"),       help="Folder penyimpanan model")
+    parser.add_argument("--csv",          type=str, default=os.path.join(base_dir, "features.csv"), help="Path ke features.csv")
+    parser.add_argument("--model",        type=str, default=os.path.join(base_dir, "models"),       help="Folder penyimpanan model")
+    parser.add_argument("--native-praat", action="store_true",                                      help="Simpan sebagai detector_rules_praat.json")
     args = parser.parse_args()
 
+    rules_filename = "detector_rules_praat.json" if args.native_praat else "detector_rules.json"
     X, y, target_features = load_data(args.csv)
-    train_and_evaluate(X, y, target_features, output_dir=args.model)
+    train_and_evaluate(X, y, target_features, output_dir=args.model, rules_filename=rules_filename)

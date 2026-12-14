@@ -1,0 +1,13 @@
+{
+  "appId": "com.guardivoice.app",
+  "appName": "GuardiVoice",
+  "webDir": "docs",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

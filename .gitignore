@@ -17,4 +17,8 @@ Thumbs.db
 *.mp3
 *.ogg
 *.flac
+# Capacitor & Node build artifacts
+node_modules/
+android/
+ios/
 # Jangan abaikan models/ — perlu untuk backend

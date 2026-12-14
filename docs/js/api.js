@@ -4,13 +4,26 @@
  * waveform visualization, and UI interactions.
  */
 
-// ⚠️ DEPLOY: Ganti URL ini dengan URL Render.com kamu setelah deploy backend
-// Contoh: const API_BASE_URL = "https://guardivoice-api.onrender.com";
-// Untuk development lokal: gunakan "http://localhost:8000"
-// Otomatis deteksi: lokal pakai localhost, production pakai URL deploy
-const API_BASE_URL = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-  ? "http://localhost:8000"
-  : "https://simmura.pythonanywhere.com";
+// URL Backend Produksi (PythonAnywhere)
+const PRODUCTION_API_URL = "https://simmura.pythonanywhere.com";
+
+// Deteksi otomatis lingkungan eksekusi:
+// - Capacitor App (Android/iOS) -> selalu ke PythonAnywhere
+// - GitHub Pages / Domain Online -> selalu ke PythonAnywhere
+// - Browser Lokal dengan port (misal http://localhost:3000) -> ke http://localhost:8000
+const isCapacitorNative =
+  (typeof window.Capacitor !== "undefined" &&
+    typeof window.Capacitor.isNativePlatform === "function" &&
+    window.Capacitor.isNativePlatform()) ||
+  window.location.protocol === "capacitor:" ||
+  window.location.protocol === "file:";
+
+const isLocalDevServer =
+  !isCapacitorNative &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
+  window.location.port !== "";
+
+const API_BASE_URL = isLocalDevServer ? "http://localhost:8000" : PRODUCTION_API_URL;
 
 // ─────────────────────────────────────────────────────────────
 // STATE MANAGEMENT
@@ -529,11 +542,10 @@ async function executeAnalysis(fileObject, displayName) {
     console.error("Analysis error:", err);
 
     if (err.message.includes("Failed to fetch") || err.message.includes("NetworkError")) {
-      showError(
-        "Tidak dapat terhubung ke Backend API (http://localhost:8000).\n" +
-        "Pastikan server FastAPI telah dijalankan di terminal dengan perintah:\n\n" +
-        "uvicorn main:app --reload --host 0.0.0.0 --port 8000"
-      );
+      const hint = isLocalDevServer
+        ? "Pastikan server FastAPI lokal telah dijalankan:\nuvicorn main:app --reload --host 0.0.0.0 --port 8000"
+        : "Periksa koneksi internet Anda atau pastikan web app PythonAnywhere sudah aktif / di-reload.";
+      showError(`Tidak dapat terhubung ke Backend API (${API_BASE_URL}).\n${hint}`);
     } else {
       showError(err.message);
     }

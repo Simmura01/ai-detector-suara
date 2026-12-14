@@ -1,0 +1,17 @@
+{
+  "name": "guardivoice-app",
+  "version": "1.0.0",
+  "description": "GuardiVoice AI Voice Detector (Web & Capacitor Mobile App)",
+  "private": true,
+  "scripts": {
+    "cap:sync": "npx cap sync",
+    "cap:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2"
+  }
+}
